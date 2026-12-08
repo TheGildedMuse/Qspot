@@ -1,0 +1,456 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private business owner account profile and active subscription state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Owner email address."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Owner display name."
+        },
+        "subscriptionTier": {
+          "type": "string",
+          "enum": ["none", "starter", "growth", "pro"],
+          "description": "Active Qspot B2B subscription tier."
+        },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["inactive", "trialing", "active", "past_due", "canceled"],
+          "description": "Current billing subscription status."
+        },
+        "consentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Reference ID of the signed write-once consent audit document."
+        },
+        "stripeCustomerId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Stripe customer identifier if billed via Stripe."
+        },
+        "stripeSubscriptionId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Stripe subscription identifier if billed via Stripe."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last profile or subscription update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "subscriptionTier", "subscriptionStatus", "createdAt", "updatedAt"]
+    },
+    "ConsentRecord": {
+      "title": "ConsentRecord",
+      "description": "Write-once immutable audit record of mandatory business setup consent.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication UID of the signing business owner."
+        },
+        "signedName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Typed full legal name acting as electronic signature."
+        },
+        "ownershipConfirmed": {
+          "type": "boolean",
+          "description": "Confirmed authorized owner or manager of the business."
+        },
+        "employeePrivacyConfirmed": {
+          "type": "boolean",
+          "description": "Confirmed explicit employee consent for public shift visibility."
+        },
+        "termsAndBillingConfirmed": {
+          "type": "boolean",
+          "description": "Confirmed Terms of Service, Privacy, and monthly billing."
+        },
+        "policyVersion": {
+          "type": "string",
+          "enum": ["v1.0"],
+          "description": "Consent policy version identifier."
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when consent was recorded."
+        }
+      },
+      "required": [
+        "uid",
+        "signedName",
+        "ownershipConfirmed",
+        "employeePrivacyConfirmed",
+        "termsAndBillingConfirmed",
+        "policyVersion",
+        "acceptedAt"
+      ]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Public QR storefront profile, live wait times, daily special, and aggregated vibe reactions.",
+      "type": "object",
+      "properties": {
+        "businessId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "URL-safe unique storefront slug."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Business display name."
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Short hospitality tagline."
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Business category (e.g., Coffee Roastery, Bistro, Craft Barber)."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Street address."
+        },
+        "hoursText": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Human-readable operating hours."
+        },
+        "isOpen": {
+          "type": "boolean",
+          "description": "Current open/closed status."
+        },
+        "waitTime": {
+          "type": "string",
+          "enum": ["No wait", "5–10 min", "15–20 min", "25+ min", "Closed"],
+          "description": "Live estimated walk-in wait time."
+        },
+        "wifiSsid": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Guest Wi-Fi network name."
+        },
+        "wifiPassword": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Guest Wi-Fi password for tap-to-copy."
+        },
+        "dailySpecialTitle": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Highlighted Daily Spotlight Special title."
+        },
+        "dailySpecialDescription": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Highlighted Daily Spotlight Special details."
+        },
+        "coverImage": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Storefront hero image path."
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["starter", "growth", "pro"],
+          "description": "Subscription tier governing storefront capabilities."
+        },
+        "vibeCounts": {
+          "type": "object",
+          "description": "Aggregated counts for Great Music, Fast Service, Cozy Vibes, and Friendly Staff."
+        },
+        "isDemo": {
+          "type": "boolean",
+          "description": "Indicates pre-seeded showcase storefront."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Storefront creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last storefront update timestamp."
+        }
+      },
+      "required": [
+        "businessId",
+        "ownerId",
+        "name",
+        "tagline",
+        "category",
+        "address",
+        "hoursText",
+        "isOpen",
+        "waitTime",
+        "wifiSsid",
+        "wifiPassword",
+        "dailySpecialTitle",
+        "dailySpecialDescription",
+        "coverImage",
+        "tier",
+        "vibeCounts",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified on-site visitor review and rating for a business.",
+      "type": "object",
+      "properties": {
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Reviewer first name or display handle."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500,
+          "description": "Review text."
+        },
+        "vibeTag": {
+          "type": "string",
+          "enum": ["Great Music", "Fast Service", "Cozy Vibes", "Friendly Staff"],
+          "description": "Highlighted vibe tag."
+        },
+        "isVerifiedOnSite": {
+          "type": "boolean",
+          "description": "Indicates review was submitted via the on-site QR storefront."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of review submission."
+        }
+      },
+      "required": ["authorName", "rating", "comment", "vibeTag", "isVerifiedOnSite", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Publicly visible staff profile with live shift status and kudos counter.",
+      "type": "object",
+      "properties": {
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "Staff member first name."
+        },
+        "initials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4,
+          "description": "Avatar initials."
+        },
+        "role": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Staff role title."
+        },
+        "askMeAbout": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Conversation prompt for walk-in guests."
+        },
+        "tipUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional external HTTPS tip link."
+        },
+        "onShift": {
+          "type": "boolean",
+          "description": "Live toggle indicating whether staff member is currently working."
+        },
+        "kudosCount": {
+          "type": "integer",
+          "description": "Live count of visitor kudos."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Record creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last shift or kudos update timestamp."
+        }
+      },
+      "required": ["firstName", "initials", "role", "askMeAbout", "tipUrl", "onShift", "kudosCount", "createdAt", "updatedAt"]
+    },
+    "JobListing": {
+      "title": "JobListing",
+      "description": "Local job posting displayed on the storefront job board.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Job role title."
+        },
+        "payRange": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50,
+          "description": "Hourly pay range."
+        },
+        "schedule": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Shift schedule summary."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400,
+          "description": "Concise role overview."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether job accepts Quick Apply submissions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Posting creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last posting update timestamp."
+        }
+      },
+      "required": ["title", "payRange", "schedule", "description", "isActive", "createdAt", "updatedAt"]
+    },
+    "JobApplication": {
+      "title": "JobApplication",
+      "description": "Private 60-Sec Quick Apply submission containing candidate contact PII.",
+      "type": "object",
+      "properties": {
+        "applicantName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Candidate full name."
+        },
+        "contact": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 140,
+          "description": "Candidate phone number or email address."
+        },
+        "availability": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Candidate weekly shift availability."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Short introductory note from candidate."
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Snapshot of applied job title."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "contacted", "archived"],
+          "description": "Applicant review status managed by business owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Application submission timestamp."
+        }
+      },
+      "required": ["applicantName", "contact", "availability", "note", "jobTitle", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account and subscription record, strictly scoped to uid."
+    },
+    "/consents/{consentId}": {
+      "schema": { "$ref": "#/entities/ConsentRecord" },
+      "description": "Write-once immutable audit documents for mandatory business owner consent."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Public QR storefront metadata, live wait times, daily specials, and vibe counters."
+    },
+    "/businesses/{businessId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Verified on-site visitor reviews for a storefront."
+    },
+    "/businesses/{businessId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff roster members with live onShift status and kudos count."
+    },
+    "/businesses/{businessId}/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/JobListing" },
+      "description": "Local job openings listed on a storefront."
+    },
+    "/businesses/{businessId}/jobs/{jobId}/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/JobApplication" },
+      "description": "Private 60-Sec Quick Apply candidate submissions readable only by the business owner."
+    }
+  }
+}

@@ -1,0 +1,426 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBusinessOwner(businessId) {
+      return isVerified()
+        && exists(/databases/$(database)/documents/businesses/$(businessId))
+        && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.uid;
+    }
+
+    function businessHasGrowthOrPro(businessId) {
+      return get(/databases/$(database)/documents/businesses/$(businessId)).data.tier in ['growth', 'pro'];
+    }
+
+    function isDemoBusinessId(businessId) {
+      return businessId in ['hearth-grain-roastery', 'osteria-sorella', 'kestrel-barber-co'];
+    }
+
+    // Entity Validators
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'subscriptionTier', 'subscriptionStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'subscriptionTier', 'subscriptionStatus',
+          'consentId', 'stripeCustomerId', 'stripeSubscriptionId', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.subscriptionTier in ['none', 'starter', 'growth', 'pro']
+        && data.subscriptionStatus in ['inactive', 'trialing', 'active', 'past_due', 'canceled']
+        && (!('consentId' in data) || isValidId(data.consentId))
+        && (!('stripeCustomerId' in data) || (data.stripeCustomerId is string && data.stripeCustomerId.size() <= 128))
+        && (!('stripeSubscriptionId' in data) || (data.stripeSubscriptionId is string && data.stripeSubscriptionId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConsent(data) {
+      return data.keys().hasAll([
+          'uid', 'signedName', 'ownershipConfirmed', 'employeePrivacyConfirmed',
+          'termsAndBillingConfirmed', 'policyVersion', 'acceptedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'signedName', 'ownershipConfirmed', 'employeePrivacyConfirmed',
+          'termsAndBillingConfirmed', 'policyVersion', 'acceptedAt'
+        ])
+        && data.uid is string && data.uid == request.auth.uid
+        && data.signedName is string && data.signedName.size() >= 2 && data.signedName.size() <= 120
+        && data.ownershipConfirmed == true
+        && data.employeePrivacyConfirmed == true
+        && data.termsAndBillingConfirmed == true
+        && data.policyVersion == 'v1.0'
+        && data.acceptedAt == request.time;
+    }
+
+    function isValidVibeMap(vibes) {
+      return vibes is map
+        && vibes.keys().hasAll(['greatMusic', 'fastService', 'cozyVibes', 'friendlyStaff'])
+        && vibes.keys().hasOnly(['greatMusic', 'fastService', 'cozyVibes', 'friendlyStaff'])
+        && vibes.greatMusic is int && vibes.greatMusic >= 0 && vibes.greatMusic <= 1000000
+        && vibes.fastService is int && vibes.fastService >= 0 && vibes.fastService <= 1000000
+        && vibes.cozyVibes is int && vibes.cozyVibes >= 0 && vibes.cozyVibes <= 1000000
+        && vibes.friendlyStaff is int && vibes.friendlyStaff >= 0 && vibes.friendlyStaff <= 1000000;
+    }
+
+    function isSingleVibeIncrement(prev, next) {
+      let dMusic = next.greatMusic - prev.greatMusic;
+      let dFast = next.fastService - prev.fastService;
+      let dCozy = next.cozyVibes - prev.cozyVibes;
+      let dStaff = next.friendlyStaff - prev.friendlyStaff;
+      return dMusic >= 0 && dMusic <= 1
+        && dFast >= 0 && dFast <= 1
+        && dCozy >= 0 && dCozy <= 1
+        && dStaff >= 0 && dStaff <= 1
+        && (dMusic + dFast + dCozy + dStaff) == 1;
+    }
+
+    function isValidBusiness(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'ownerId', 'name', 'tagline', 'category', 'address',
+          'hoursText', 'isOpen', 'waitTime', 'wifiSsid', 'wifiPassword',
+          'dailySpecialTitle', 'dailySpecialDescription', 'coverImage',
+          'tier', 'vibeCounts', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'ownerId', 'name', 'tagline', 'category', 'address',
+          'hoursText', 'isOpen', 'waitTime', 'wifiSsid', 'wifiPassword',
+          'dailySpecialTitle', 'dailySpecialDescription', 'coverImage',
+          'tier', 'vibeCounts', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.tagline is string && data.tagline.size() <= 160
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.address is string && data.address.size() <= 200
+        && data.hoursText is string && data.hoursText.size() <= 160
+        && data.isOpen is bool
+        && data.waitTime in ['No wait', '5–10 min', '15–20 min', '25+ min', 'Closed']
+        && data.wifiSsid is string && data.wifiSsid.size() <= 64
+        && data.wifiPassword is string && data.wifiPassword.size() <= 64
+        && data.dailySpecialTitle is string && data.dailySpecialTitle.size() <= 100
+        && data.dailySpecialDescription is string && data.dailySpecialDescription.size() <= 240
+        && data.coverImage is string && data.coverImage.size() <= 300
+        && data.tier in ['starter', 'growth', 'pro']
+        && isValidVibeMap(data.vibeCounts)
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'authorName', 'rating', 'comment', 'vibeTag', 'isVerifiedOnSite', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'authorName', 'rating', 'comment', 'vibeTag', 'isVerifiedOnSite', 'createdAt'
+        ])
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 500
+        && data.vibeTag in ['Great Music', 'Fast Service', 'Cozy Vibes', 'Friendly Staff']
+        && data.isVerifiedOnSite == true
+        && data.createdAt == request.time;
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll([
+          'firstName', 'initials', 'role', 'askMeAbout', 'tipUrl', 'onShift', 'kudosCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'firstName', 'initials', 'role', 'askMeAbout', 'tipUrl', 'onShift', 'kudosCount', 'createdAt', 'updatedAt'
+        ])
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 50
+        && data.initials is string && data.initials.size() >= 1 && data.initials.size() <= 4
+        && data.role is string && data.role.size() >= 2 && data.role.size() <= 60
+        && data.askMeAbout is string && data.askMeAbout.size() <= 140
+        && data.tipUrl is string && data.tipUrl.size() <= 300
+        && (data.tipUrl == '' || data.tipUrl.matches('^https://.*'))
+        && data.onShift is bool
+        && data.kudosCount is int && data.kudosCount >= 0 && data.kudosCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll([
+          'title', 'payRange', 'schedule', 'description', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'payRange', 'schedule', 'description', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 80
+        && data.payRange is string && data.payRange.size() >= 2 && data.payRange.size() <= 50
+        && data.schedule is string && data.schedule.size() >= 2 && data.schedule.size() <= 80
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 400
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll([
+          'applicantName', 'contact', 'availability', 'note', 'jobTitle', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'applicantName', 'contact', 'availability', 'note', 'jobTitle', 'status', 'createdAt'
+        ])
+        && data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 80
+        && data.contact is string && data.contact.size() >= 4 && data.contact.size() <= 140
+        && data.availability is string && data.availability.size() >= 2 && data.availability.size() <= 100
+        && data.note is string && data.note.size() <= 400
+        && data.jobTitle is string && data.jobTitle.size() >= 2 && data.jobTitle.size() <= 80
+        && data.status in ['new', 'reviewed', 'contacted', 'archived']
+        && data.createdAt is timestamp;
+    }
+
+    // 1. User Profiles (Strict PII Isolation)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isVerified()
+        && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().subscriptionTier == 'none'
+        && incoming().subscriptionStatus == 'inactive'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isVerified()
+        && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Link signed consent record
+          (incoming().diff(existing()).affectedKeys().hasOnly(['consentId', 'updatedAt'])
+            && exists(/databases/$(database)/documents/consents/$(incoming().consentId))
+            && get(/databases/$(database)/documents/consents/$(incoming().consentId)).data.uid == request.auth.uid)
+          ||
+          // Action: Update display name
+          (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+          ||
+          // Action: Activate or update subscription after verified consent
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+              'subscriptionTier', 'subscriptionStatus', 'stripeCustomerId', 'stripeSubscriptionId', 'updatedAt'
+            ])
+            && 'consentId' in existing()
+            && exists(/databases/$(database)/documents/consents/$(existing().consentId))
+            && get(/databases/$(database)/documents/consents/$(existing().consentId)).data.uid == request.auth.uid)
+        );
+      allow delete: if false;
+    }
+
+    // 2. Mandatory Legal Consents (Write-Once Audit)
+    match /consents/{consentId} {
+      allow get: if isValidId(consentId) && isSignedIn() && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isValidId(consentId)
+        && isVerified()
+        && isValidConsent(incoming());
+      allow update, delete: if false;
+    }
+
+    // 3. Businesses (Public QR Storefronts + Owner Management)
+    match /businesses/{businessId} {
+      allow get: if isValidId(businessId);
+      allow list: if true;
+
+      allow create: if isValidId(businessId)
+        && isValidBusiness(incoming(), businessId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          // Authenticated verified owner creating their storefront (requires active/trialing subscription & consent)
+          (isVerified()
+            && incoming().ownerId == request.auth.uid
+            && incoming().isDemo == false
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.subscriptionStatus in ['active', 'trialing']
+            && 'consentId' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+          ||
+          // Initial one-time showcase seeding strictly limited to the 3 fixed demo slugs
+          (isDemoBusinessId(businessId)
+            && incoming().isDemo == true
+            && incoming().ownerId == 'demo-showcase-owner')
+        );
+
+      allow update: if isValidId(businessId)
+        && isValidBusiness(incoming(), businessId)
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().isDemo == existing().isDemo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Verified owner edits storefront details
+          (isVerified()
+            && existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'tagline', 'category', 'address', 'hoursText', 'isOpen',
+              'waitTime', 'wifiSsid', 'wifiPassword', 'dailySpecialTitle',
+              'dailySpecialDescription', 'coverImage', 'tier', 'updatedAt'
+            ]))
+          ||
+          // Action 2: Walk-in customer taps a single vibe pill (+1 only)
+          (incoming().diff(existing()).affectedKeys().hasOnly(['vibeCounts', 'updatedAt'])
+            && isSingleVibeIncrement(existing().vibeCounts, incoming().vibeCounts))
+        );
+
+      allow delete: if isValidId(businessId)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
+
+      // 3a. Live Verified Reviews
+      match /reviews/{reviewId} {
+        allow get: if isValidId(businessId) && isValidId(reviewId);
+        allow list: if isValidId(businessId);
+        allow create: if isValidId(businessId)
+          && isValidId(reviewId)
+          && isValidReview(incoming())
+          && exists(/databases/$(database)/documents/businesses/$(businessId));
+        allow update: if false;
+        allow delete: if isValidId(businessId)
+          && isValidId(reviewId)
+          && isBusinessOwner(businessId);
+      }
+
+      // 3b. Who's Working Live Staff Roster
+      match /staff/{staffId} {
+        allow get: if isValidId(businessId) && isValidId(staffId);
+        allow list: if isValidId(businessId);
+        allow create: if isValidId(businessId)
+          && isValidId(staffId)
+          && isValidStaff(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (isBusinessOwner(businessId) && businessHasGrowthOrPro(businessId))
+            || (isDemoBusinessId(businessId)
+              && staffId.matches('^demo\\-[a-z0-9\\-]+$')
+              && get(/databases/$(database)/documents/businesses/$(businessId)).data.isDemo == true)
+          );
+        allow update: if isValidId(businessId)
+          && isValidId(staffId)
+          && isValidStaff(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Owner updates profile or toggles onShift
+            (isBusinessOwner(businessId)
+              && businessHasGrowthOrPro(businessId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'firstName', 'initials', 'role', 'askMeAbout', 'tipUrl', 'onShift', 'updatedAt'
+              ]))
+            ||
+            // Action 2: Walk-in customer sends kudos (+1 increment only)
+            (incoming().diff(existing()).affectedKeys().hasOnly(['kudosCount', 'updatedAt'])
+              && incoming().kudosCount == existing().kudosCount + 1)
+          );
+        allow delete: if isValidId(businessId)
+          && isValidId(staffId)
+          && isBusinessOwner(businessId);
+      }
+
+      // 3c. Local Job Board
+      match /jobs/{jobId} {
+        allow get: if isValidId(businessId) && isValidId(jobId);
+        allow list: if isValidId(businessId);
+        allow create: if isValidId(businessId)
+          && isValidId(jobId)
+          && isValidJob(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (isBusinessOwner(businessId) && businessHasGrowthOrPro(businessId))
+            || (isDemoBusinessId(businessId)
+              && jobId.matches('^demo\\-[a-z0-9\\-]+$')
+              && get(/databases/$(database)/documents/businesses/$(businessId)).data.isDemo == true)
+          );
+        allow update: if isValidId(businessId)
+          && isValidId(jobId)
+          && isValidJob(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isBusinessOwner(businessId)
+          && businessHasGrowthOrPro(businessId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'payRange', 'schedule', 'description', 'isActive', 'updatedAt'
+          ]);
+        allow delete: if isValidId(businessId)
+          && isValidId(jobId)
+          && isBusinessOwner(businessId);
+
+        // 3d. 60-Sec Quick Apply Submissions (Strict PII Isolation)
+        match /applications/{applicationId} {
+          allow get: if isValidId(businessId)
+            && isValidId(jobId)
+            && isValidId(applicationId)
+            && isBusinessOwner(businessId);
+          allow list: if isValidId(businessId)
+            && isValidId(jobId)
+            && isBusinessOwner(businessId);
+          allow create: if isValidId(businessId)
+            && isValidId(jobId)
+            && isValidId(applicationId)
+            && isValidApplication(incoming())
+            && incoming().status == 'new'
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/businesses/$(businessId)/jobs/$(jobId))
+            && get(/databases/$(database)/documents/businesses/$(businessId)/jobs/$(jobId)).data.isActive == true;
+          allow update: if isValidId(businessId)
+            && isValidId(jobId)
+            && isValidId(applicationId)
+            && isValidApplication(incoming())
+            && incoming().createdAt == existing().createdAt
+            && incoming().applicantName == existing().applicantName
+            && incoming().contact == existing().contact
+            && incoming().availability == existing().availability
+            && incoming().note == existing().note
+            && incoming().jobTitle == existing().jobTitle
+            && isBusinessOwner(businessId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+          allow delete: if isValidId(businessId)
+            && isValidId(jobId)
+            && isValidId(applicationId)
+            && isBusinessOwner(businessId);
+        }
+      }
+    }
+  }
+}
